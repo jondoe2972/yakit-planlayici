@@ -77,6 +77,9 @@ input[aria-invalid=true]{border-color:var(--red)!important;background:#fdf3f3!im
 .plan-head .button:hover{background:rgba(255,255,255,.14)}
 .plan-body{padding:6px 20px 22px}
 .plan-body h3{font-size:1.05rem;margin:22px 0 8px}
+.kapali{margin-top:14px}
+.kapali input{width:100%;min-height:44px;border:1px solid var(--field);border-radius:8px;padding:8px 11px;background:#fff}
+.kapali .small{margin-top:4px;color:var(--red)}
 .apply-row{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px}
 
 table{width:100%;border-collapse:collapse}
@@ -149,7 +152,7 @@ footer{margin-top:22px;color:var(--muted);font-size:.88rem;max-width:90ch}
   @page{size:A4;margin:12mm}
   body{background:#fff;font-size:10pt}
   .shell{padding:0;max-width:none}
-  .actions,.apply-row,.plan-head .button,.status,.form,.link,.hedefler .button,.kopya{display:none!important}
+  .actions,.apply-row,.plan-head .button,.status,.form,.link,.hedefler .button,.kopya,.kapali{display:none!important}
   .tools{display:block}
   .tools .panel{margin-bottom:10px;break-inside:avoid}
   .plans{display:block}
@@ -180,6 +183,8 @@ footer{margin-top:22px;color:var(--muted);font-size:.88rem;max-width:90ch}
   <div class="actions">
     <button class="button primary" type="button" data-is="uygula">Uygula ve hesapla</button>
     <button class="button" type="button" data-is="kopyala" data-hedef="ab">Özeti kopyala</button>
+    <button class="button" type="button" data-is="word">Word olarak indir</button>
+    <button class="button" type="button" data-is="word-gonder" id="wordGonder" hidden>Word’ü gönder</button>
     <button class="button" type="button" data-is="sifirla">Hepsini temizle</button>
     <button class="button" type="button" data-is="yazdir">Yazdır / PDF</button>
   </div>
@@ -330,6 +335,7 @@ window.addEventListener('error', function (olay) {
       for (const p of PLANLAR) {
         const eski = (k.durum.plans || {})[p] || {};
         for (const alan of Object.keys(durum.plans[p])) if (uygunMu(alan, eski[alan])) durum.plans[p][alan] = eski[alan];
+        if (typeof eski.kapali === 'string') durum.plans[p].kapali = eski.kapali.slice(0, 80);
       }
       if (typeof k.tarih === 'string' && tarihGecerli(k.tarih)) { baslangic = k.tarih; tarihElle = true; }
       if (Array.isArray(k.adlar)) KALEMLER.forEach((x, i) => { if (typeof k.adlar[i] === 'string' && k.adlar[i].trim()) x.ad = k.adlar[i].slice(0, 40); });
@@ -419,7 +425,7 @@ window.addEventListener('error', function (olay) {
         : '<span class="fixed">–</span>';
       return `<tr><td><input class="ad" type="text" maxlength="40" autocomplete="off" aria-label="${k.ad}, kalemin adı" data-ad="${k.key}"></td><td data-label="Tüketim"><div class="inline">${girdi(plan, k.key + 'Rate', k.ad + ', ' + birim)}<span class="unit">${birim}</span></div></td><td data-label="Haftada">${gun}</td><td data-label="Günde"${k.saat ? "" : ' class="yok"'}>${saat}</td></tr>`;
     }).join('');
-    $('girdi-' + plan).innerHTML = `<h3>Ayarlar</h3><table class="controls"><thead><tr><th scope="col">Kalem</th><th scope="col">Tüketim</th><th scope="col">Haftada</th><th scope="col">Günde</th></tr></thead><tbody>${satirlar}</tbody></table><p class="small">Adlara dokunup değiştirebilirsin. Gün aşırı çalışma için haftada 3,5 gün yaz.</p>`;
+    $('girdi-' + plan).innerHTML = `<h3>Ayarlar</h3><table class="controls"><thead><tr><th scope="col">Kalem</th><th scope="col">Tüketim</th><th scope="col">Haftada</th><th scope="col">Günde</th></tr></thead><tbody>${satirlar}</tbody></table><p class="small">Adlara dokunup değiştirebilirsin. Gün aşırı çalışma için haftada 3,5 gün yaz.</p><div class="field kapali"><label for="kapali-${plan}">Jeneratörlerin durduğu saatler (isteğe bağlı, Word’e yazılır)</label><input id="kapali-${plan}" type="text" maxlength="80" autocomplete="off" placeholder="01.00–03.00 ve 13.00–15.00" data-kapali="${plan}"><p class="small" id="kapaliUyari-${plan}"></p></div>`;
   }
   // Yalnız gerçek giriş alanları seçilir; plan kutuları bu seçiciye takılmaz.
   const alanlar = () => document.querySelectorAll('input[data-alan]');
@@ -460,6 +466,7 @@ window.addEventListener('error', function (olay) {
     $('startDate').value = baslangic;
     hataYaz($('startDate'), '');
     $('hedefTarih').value = hedefTarih;
+    kapaliYaz();
   }
 
   /* ---------- Ekrana yazma ---------- */
@@ -560,7 +567,298 @@ window.addEventListener('error', function (olay) {
     karsilastir(a, b);
     olcumCiz(a, b);
     hedefCiz();
+    kapaliUyar();
   }
+
+  /* ---------- Word belgesi: içerik ---------- */
+  const L = v => bir.format(v) + ' L', LT = v => bir.format(v) + ' litre';
+  const adi = key => KALEMLER.find(k => k.key === key).ad.replace(/\*/g, '');
+  const kucuk = m => /^.[a-zçğıöşü]/.test(m) ? m[0].toLocaleLowerCase('tr') + m.slice(1) : m;
+  const kalinUnlu = m => /[aıou][^aeıioöuü]*$/i.test(m);
+  const gunYaz = d => d === 7 ? 'Her gün' : d === 3.5 ? 'Gün aşırı' : d === 0 ? 'Çalışmıyor' : `Haftada ${uc.format(d)} gün`;
+  const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  const AY_DE = ['ta', 'ta', 'ta', 'da', 'ta', 'da', 'da', 'ta', 'de', 'de', 'da', 'ta'];
+  const AY_E = ['a', 'a', 'a', 'a', 'a', 'a', 'a', 'a', 'e', 'e', 'a', 'a'];
+  function yilDe(y) {
+    const son = y % 10, on = Math.floor(y / 10) % 10;
+    return `${y}’${son ? ['', 'de', 'de', 'te', 'te', 'te', 'da', 'de', 'de', 'da'][son] : ['de', 'da', 'de', 'da', 'ta', 'de', 'ta', 'te', 'de', 'da'][on]}`;
+  }
+  const gunAy = t => `${t.getUTCDate()} ${AYLAR[t.getUTCMonth()]}`;
+  function aralikYaz(ilk, son, kisa, ekli) { // ilk ve son: başlangıç 1. gün sayılarak kaçıncı gün
+    const a = gunEkle(baslangic, ilk - 1), b = gunEkle(baslangic, son - 1);
+    const yil = ekli ? yilDe(b.getUTCFullYear()) : b.getUTCFullYear();
+    if (ilk === son) return `${gunAy(b)} ${yil}`;
+    const ara = son - ilk === 1 && !kisa ? ' veya ' : '–';
+    if (a.getUTCFullYear() !== b.getUTCFullYear()) return `${gunAy(a)} ${a.getUTCFullYear()}${ara}${gunAy(b)} ${yil}`;
+    return a.getUTCMonth() === b.getUTCMonth() ? `${a.getUTCDate()}${ara}${gunAy(b)} ${yil}` : `${gunAy(a)}${ara}${gunAy(b)} ${yil}`;
+  }
+  /* Gerçek çalışma günlerine göre en erken ve en geç bitiş. Haftada 3,5 gün: ilk gün ara verip gün aşırı. */
+  function bitisAraligi(p, stok) {
+    const h = hesapla(p, stok);
+    const calisilan = (n, d, cok) => {
+      if (d === 7) return n;
+      if (d === 3.5) return Math.floor(n / 2);
+      if (!Number.isInteger(d)) return n * d / 7;
+      const r = n % 7;
+      return Math.floor(n / 7) * d + (cok ? Math.min(r, d) : Math.max(0, d - 7 + r));
+    };
+    const giden = (n, cok) => h.kalemler.reduce((t, k) => t + k.calismaGunu * calisilan(n, k.gun, cok), 0);
+    const bul = cok => {
+      let a = 1, b = Math.ceil(h.sure) + 14;
+      while (a < b) { const o = Math.floor((a + b) / 2); if (giden(o, cok) >= stok - 1e-6) b = o; else a = o + 1; }
+      return a;
+    };
+    const ilk = bul(true), son = bul(false);
+    return { ilk, son, enAz: stok - giden(ilk - 1, true), enCok: stok - giden(son - 1, false) };
+  }
+  /* "01.00–03.00 ve 13.00–15.00" -> 4 saat. Okuyamazsa null. */
+  function kapaliToplam(metin) {
+    const e = [...String(metin || '').matchAll(/(\d{1,2})[.:](\d{2})\s*[-–—]\s*(\d{1,2})[.:](\d{2})/g)];
+    return e.length ? e.reduce((t, m) => t + (((+m[3] * 60 + +m[4]) - (+m[1] * 60 + +m[2]) + 1440) % 1440) / 60, 0) : null;
+  }
+  function ortakSaat(p) {
+    const s = [...new Set(KALEMLER.filter(k => k.saat && p[k.key + 'Rate'] > 0).map(k => p[k.key + 'Hours']))];
+    return s.length === 1 ? s[0] : null;
+  }
+  function kapaliDurum(p) {
+    const metin = (p.kapali || '').trim(), saat = ortakSaat(p), toplam = kapaliToplam(metin);
+    if (!metin) return { metin: '', uyari: '' };
+    if (toplam === null) return { metin: '', uyari: 'Saatleri 01.00–03.00 gibi yaz.' };
+    if (saat === null) return { metin: '', uyari: 'Jeneratörlerin saatleri farklı olduğu için Word’e yazılmaz.' };
+    if (Math.abs(toplam - (24 - saat)) > 0.01) return { metin: '', uyari: `Yazdığın saatler ${bir.format(toplam)} saat ediyor, plan ise ${bir.format(24 - saat)} saat kapalı. Bu yüzden Word’e yazılmaz.` };
+    return { metin: metin.replace(/\s*[-–—]\s*/g, '–').replace(/(\d):(\d)/g, '$1.$2'), uyari: '' };
+  }
+
+  function belgeIcerigi() {
+    const A = durum.plans.a, B = durum.plans.b, stok = durum.stock, a = hesapla(A, stok), b = hesapla(B, stok);
+    const aB = bitisAraligi(A, stok), bB = bitisAraligi(B, stok), x = [];
+    const sira = key => KALEMLER.findIndex(k => k.key === key);
+    const baslikP = (m, yeniSayfa) => x.push(wParagraf(m, { stil: 'Title', once: 0, sonra: 160, orta: true, yeniSayfa }));
+    const baslik = m => x.push(wParagraf(m, { stil: 'Heading1', once: 240, sonra: 100 }));
+    const yaz = (m, once = 100, sonra = 0) => { if (m.trim()) x.push(wParagraf(m.trim(), { once, sonra })); };
+    // Fark sütunu: hep tasarrufsa "Tasarruf", artan kalem varsa işaretli "fark"
+    const farklar = (ciftler, ad) => {
+      const arti = ciftler.some(([p, q]) => q - p > 1e-6);
+      return { ad: arti ? (ad ? `${ad} fark` : 'Fark') : (ad ? `${ad} tasarruf` : 'Tasarruf'), yaz: (p, q) => arti ? (Math.abs(q - p) < 1e-6 ? '0 L' : (q > p ? '+' : '−') + L(Math.abs(q - p))) : L(p - q) };
+    };
+    const etiketler = (p, q) => p === q || p === null || q === null ? ['Birinci plan', 'İkinci plan'] : [p, q];
+    const farkCumle = (f, ort, bas = 'Haftada') => Math.abs(f) < 1e-6 ? '' : f > 0 ? ` ${bas} ${ort ? 'ortalama ' : ''}**${LT(f)}** tasarruf ederiz.` : ` ${bas} ${ort ? 'ortalama ' : ''}**${LT(-f)}** fazla yakarız.`;
+    const degisim = (p, q) => `**${LT(p)}den ${LT(q)}ye** ${q < p ? 'düşer' : 'çıkar'}`;
+    const kazanc = b.sure - a.sure;
+
+    baslikP('YAKIT TÜKETİMİ VE STOK SÜRESİ');
+    const ilkGun = gunEkle(baslangic, 0);
+    yaz(`${gunAy(ilkGun)} ${yilDe(ilkGun.getUTCFullYear())} **${LT(stok)}** ile başlarsak yakıt ${aB.ilk === bB.ilk && aB.son === bB.son ? 'iki planda da' : `ilk planda **${aralikYaz(aB.ilk, aB.son, false, true)}**, ikinci planda`} **${aralikYaz(bB.ilk, bB.son, false, true)}** biter.`
+      + (Math.abs(kazanc) < 0.05 ? '' : ` ${kazanc > 0 ? 'İkinci' : 'Birinci'} planla yaklaşık **${bir.format(Math.abs(kazanc))} gün kazanırız.**`), 0);
+
+    /* Jeneratörler */
+    const jen = KALEMLER.map((k, i) => ({ k, i })).filter(({ k, i }) => k.saat && a.kalemler[i].calismaGunu + b.kalemler[i].calismaGunu > 0);
+    const top = (h, alan) => jen.reduce((t, { i }) => t + h.kalemler[i][alan], 0);
+    const sA = ortakSaat(A), sB = ortakSaat(B), jhA = top(a, 'haftalik'), jhB = top(b, 'haftalik');
+    if (jen.length) {
+      const gA = top(a, 'calismaGunu'), gB = top(b, 'calismaGunu');
+      const f = farklar(jen.map(({ i }) => [a.kalemler[i].calismaGunu, b.kalemler[i].calismaGunu]).concat([[gA, gB]]), 'Günlük');
+      const e = etiketler(sA === null ? null : `${uc.format(sA)} saat`, sB === null ? null : `${uc.format(sB)} saat`);
+      baslik('Jeneratörlerin günlük tüketimi');
+      x.push(wTablo([3061, 2324, 2324, 2324], ['Jeneratör', ...e, f.ad],
+        [...jen.map(({ k, i }) => [k.ad, L(a.kalemler[i].calismaGunu), L(b.kalemler[i].calismaGunu), f.yaz(a.kalemler[i].calismaGunu, b.kalemler[i].calismaGunu)]),
+          ...(jen.length > 1 ? [['Günlük toplam', L(gA), L(gB), f.yaz(gA, gB)]] : [])], { yesil: 2, kalin: jen.length > 1 ? 1 : 0, yuk: [500, 480, 500], ad: 'Jeneratörlerin günlük yakıt tüketimi' }));
+      let m;
+      if (sA !== null && sB !== null && sA !== sB && jen.every(({ k }) => A[k.key + 'Rate'] === B[k.key + 'Rate'])) {
+        const kA = kapaliDurum(A).metin, kB = kapaliDurum(B).metin;
+        m = `Jeneratörleri ${uc.format(sA)} saat çalıştırırsak günde **${LT(gA)}** yakarız${kA ? ` (${kA} arasında kapalı)` : ''}. `
+          + (kB ? `${kB} arasında durdurursak` : `${uc.format(sB)} saat çalıştırırsak`)
+          + (Math.abs(gA - gB) < 1e-6 ? ` günlük tüketim yine **${LT(gB)}** olur.` : ` günlük tüketim **${LT(gB)}ye** ${gB < gA ? 'düşer' : 'çıkar'}.`);
+      } else if (Math.abs(gA - gB) < 1e-6) m = `Jeneratörler çalıştıkları gün iki planda da **${LT(gA)}** yakar.`;
+      else m = `Jeneratörler çalıştıkları gün birinci planda **${LT(gA)}**, ikinci planda **${LT(gB)}** yakar.`;
+      m += Math.abs(jhA - jhB) < 1e-6 ? ` Haftalık tüketim iki planda da **${LT(jhA)}** olur.` : ` Saatlik tüketim sabit kalırsa haftalık tüketim ${degisim(jhA, jhB)}.${farkCumle(jhA - jhB)}`;
+      yaz(m);
+    }
+
+    /* Loder */
+    const lo = sira('loader'), lA = a.kalemler[lo], lB = b.kalemler[lo], lAd = adi('loader'), lOzgun = lAd === 'Loder';
+    if (lA.haftalik + lB.haftalik > 0) {
+      const f = farklar([[lA.haftalik, lB.haftalik]]);
+      const carp = k => k.gun ? `${uc.format(k.gun)} × ${uc.format(k.calismaGunu)} = ${L(k.haftalik)}` : '0 L';
+      baslik(lOzgun ? 'Loderin yakıt tüketimi' : `${lAd}: yakıt tüketimi`);
+      x.push(wTablo([3061, 2324, 2324, 2324], ['Tüketim', ...etiketler(gunYaz(lA.gun), gunYaz(lB.gun)), f.ad],
+        [['Bir haftada', carp(lA), carp(lB), f.yaz(lA.haftalik, lB.haftalik)], ['İki haftada', L(2 * lA.haftalik), L(2 * lB.haftalik), f.yaz(2 * lA.haftalik, 2 * lB.haftalik)]],
+        { yesil: 2, kalin: 0, yuk: [500, 500, 500], ad: 'Çalışma günlerine göre tüketim' }));
+      let m = lA.calismaGunu === lB.calismaGunu || !lA.gun || !lB.gun ? `${lAd} çalıştığı gün **${LT((lA.gun ? lA : lB).calismaGunu)}** yakar.` : `${lAd} çalıştığı gün birinci planda **${LT(lA.calismaGunu)}**, ikinci planda **${LT(lB.calismaGunu)}** yakar.`;
+      if (lA.gun !== lB.gun && lA.gun && lB.gun) {
+        const duz = d => d !== 7 && d !== 3.5;
+        m += ` ${gunYaz(lA.gun)} kullanırsak ${duz(lA.gun) ? '' : 'haftada '}**${LT(lA.haftalik)}**, ${duz(lB.gun) ? (duz(lA.gun) ? `${uc.format(lB.gun)} gün` : `haftada ${uc.format(lB.gun)} gün`) : kucuk(gunYaz(lB.gun))} kullanırsak **${LT(lB.haftalik)}** yakarız.`;
+      } else if (!lA.gun || !lB.gun) m += ` ${lA.gun ? 'Birinci' : 'İkinci'} planda haftada **${LT(lA.haftalik + lB.haftalik)}** yakarız, ${lA.gun ? 'ikinci' : 'birinci'} planda hiç kullanmayız.`;
+      else if (lA.haftalik !== lB.haftalik) m += ` Haftada birinci planda **${LT(lA.haftalik)}**, ikinci planda **${LT(lB.haftalik)}** yakarız.`;
+      else m += ` İki planda da haftada **${LT(lA.haftalik)}** yakarız.`;
+      yaz(m + farkCumle(lA.haftalik - lB.haftalik, false, 'Böylece haftada'));
+    }
+
+    /* Terfi ve araç */
+    const pi = sira('pump'), vi = sira('vehicle'), pA = a.kalemler[pi], pB = b.kalemler[pi], vA = a.kalemler[vi], vB = b.kalemler[vi];
+    const pAd = adi('pump'), vAd = adi('vehicle'), pOzgun = pAd === 'Terfi istasyonları', vOzgun = vAd === 'Araç';
+    const aracVar = vA.haftalik + vB.haftalik > 0, tA = pA.haftalik + vA.haftalik, tB = pB.haftalik + vB.haftalik;
+    const ikiliAd = !aracVar ? pAd : `${pAd} ve ${kucuk(vAd)}`, kisaAd = pOzgun ? (aracVar ? (vOzgun ? 'Terfi ve araç' : `Terfi ve ${kucuk(vAd)}`) : 'Terfi istasyonları') : ikiliAd;
+    if (tA + tB > 0) {
+      const satir = [[pOzgun ? 'Su terfi istasyonları' : pAd, pA.haftalik, pB.haftalik]].concat(aracVar ? [[vAd, vA.haftalik, vB.haftalik], ['Toplam', tA, tB]] : []);
+      const f = farklar(satir.map(s => [s[1], s[2]]));
+      baslik(pOzgun ? (!aracVar ? 'Su terfi istasyonlarının yakıt tüketimi' : vOzgun ? 'Su terfi istasyonları ve aracın yakıt tüketimi' : `Su terfi istasyonları ve ${kucuk(vAd)}: yakıt tüketimi`) : `${ikiliAd}: yakıt tüketimi`);
+      x.push(wTablo([3061, 2324, 2324, 2324], ['Haftalık ortalama', ...etiketler(gunYaz(pA.gun), gunYaz(pB.gun)), f.ad],
+        satir.map(s => [s[0], L(s[1]), L(s[2]), f.yaz(s[1], s[2])]), { yesil: 2, kalin: aracVar ? 1 : 0, yuk: [500, 480, 500], ad: 'Haftalık ortalama tüketim' }));
+      const birGun = (p, v) => p.calismaGunu + v.calismaGunu;
+      const calis = (p, v) => p.gun === 3.5 ? `İlk gün ara verip gün aşırı çalıştırırsak ilk hafta 3 günde **${LT(3 * birGun(p, v))}**, ikinci hafta 4 günde **${LT(4 * birGun(p, v))}** yakarız.`
+        : p.gun === 0 ? 'Hiç çalıştırmazsak yakıt harcamayız.'
+          : `${aracVar ? 'İkisini ' : ''}${p.gun === 7 ? 'her gün' : `haftada ${uc.format(p.gun)} gün`} çalıştırırsak ${p.gun === 7 ? 'haftada ' : ''}**${LT(p.haftalik + v.haftalik)}** tüketiriz.`;
+      const buyuk = m => m[0].toLocaleUpperCase('tr') + m.slice(1);
+      let m = aracVar ? `${vAd} yalnızca ${kucuk(pAd)} çalışırken kullanılır. ` : '';
+      const pc = pA.gun ? pA : pB, vc = pA.gun ? vA : vB;
+      m += (pA.calismaGunu === pB.calismaGunu && vA.calismaGunu === vB.calismaGunu) || !pA.gun || !pB.gun
+        ? `Çalıştıkları gün ${pOzgun ? 'istasyonlar' : kucuk(pAd)} **${LT(pc.calismaGunu)}**${aracVar ? `, ${kucuk(vAd)} **${LT(vc.calismaGunu)}**` : ''} yakar.`
+        : `Çalıştıkları gün birinci planda toplam **${LT(birGun(pA, vA))}**, ikinci planda **${LT(birGun(pB, vB))}** yakarlar.`;
+      const cA = buyuk(calis(pA, vA)), cB = buyuk(calis(pB, vB));
+      yaz(`${m} ${cA}`);
+      yaz((cA === cB ? '' : cB) + farkCumle(tA - tB, pA.gun === 3.5 || pB.gun === 3.5));
+    }
+
+    /* Toplam */
+    const fark = a.haftalik - b.haftalik, esit = Math.abs(fark) < 1e-6;
+    baslik(fark >= -1e-6 ? 'Toplam tasarruf' : 'Toplam fark');
+    const ort = pA.gun === 3.5 || pB.gun === 3.5 ? 'ortalama ' : '';
+    const gruplar = [['jeneratörler', 'jeneratörlerden', jhA - jhB, ''], [kucuk(lAd), 'loderden', lA.haftalik - lB.haftalik, ''], [kucuk(kisaAd), aracVar ? 'terfi ve araçtan' : 'terfi istasyonlarından', tA - tB, ort]].filter(g => Math.abs(g[2]) > 1e-6);
+    let m = '';
+    if (gruplar.length && gruplar.every(g => g[2] > 0) && lOzgun && pOzgun && vOzgun) {
+      m = gruplar.map(g => `${g[1]} ${g[3]}${LT(g[2])}`).join(', ') + ' tasarruf ederiz. ';
+      m = m[0].toLocaleUpperCase('tr') + m.slice(1);
+    } else if (gruplar.length) m = `Birinci plana göre haftalık fark: ${gruplar.map(g => `${g[0]} ${g[3]}${LT(Math.abs(g[2]))} ${g[2] > 0 ? 'az' : 'fazla'}`).join(', ')}. `;
+    yaz(m + (esit ? `Haftalık tüketim iki planda da **${LT(a.haftalik)}** olur.` : `Haftalık tüketim **${LT(Math.abs(fark))}** ${fark > 0 ? 'azalarak' : 'artarak'} ${degisim(a.haftalik, b.haftalik)}.`), 0);
+
+    /* 2. sayfa */
+    baslikP('İKİ ÇALIŞMA PLANININ KARŞILAŞTIRMASI', true);
+    yaz(`Her iki planda da **${tarihYaz(baslangic, 0)}** sabahı **${LT(stok)}** ile başlayıp ek yakıt almıyoruz.`, 0, 160);
+    const saatler = p => {
+      const s = ortakSaat(p), g = [...new Set(jen.map(({ k }) => p[k.key + 'Days']))];
+      return (s !== null ? `Günde ${uc.format(s)} saat` : jen.map(({ k }) => uc.format(p[k.key + 'Hours'])).join(' / ') + ' saat') + (g.length === 1 && g[0] === 7 ? '' : `, haftada ${g.length === 1 ? uc.format(g[0]) : jen.map(({ k }) => uc.format(p[k.key + 'Days'])).join(' / ')} gün`);
+    };
+    const kars = [];
+    if (jen.length) kars.push(['Jeneratörler', saatler(A), saatler(B)]);
+    if (lA.haftalik + lB.haftalik > 0) kars.push([lAd, gunYaz(lA.gun), gunYaz(lB.gun)]);
+    if (tA + tB > 0) kars.push([ikiliAd, gunYaz(pA.gun), gunYaz(pB.gun)]);
+    kars.push(['Günlük ortalama', iki.format(a.gunluk) + ' L', iki.format(b.gunluk) + ' L'], ['Haftalık ortalama', L(a.haftalik), L(b.haftalik)],
+      ['14 günlük tüketim', L(2 * a.haftalik), L(2 * b.haftalik)], ['30 günlük tahmin', tam.format(a.aylik) + ' L', tam.format(b.aylik) + ' L'],
+      ['Ortalama stok süresi', `${iki.format(a.sure)} gün`, `${iki.format(b.sure)} gün`], ['Tahmini bitiş tarihi', aralikYaz(aB.ilk, aB.son), aralikYaz(bB.ilk, bB.son)]);
+    x.push(wTablo([3402, 3317, 3317], ['Çalışma ve tüketim', 'Birinci plan', 'İkinci plan'], kars, { yesil: 2, kalin: 2, yuk: [520, 460, 510], ad: 'Aynı stokla iki çalışma planında tüketim ve bitiş tarihi' }));
+
+    baslik('Yakıtın biteceği gün');
+    [[A, a, aB, 'Birinci'], [B, b, bB, 'İkinci']].forEach(([p, h, g, ad], no) => {
+      const bas = `**${ad} planı uygularsak** günde ortalama **${iki.format(h.gunluk)} litre** yakarız.`;
+      const son = gunEkle(baslangic, g.son - 1), ilk = gunEkle(baslangic, g.ilk - 1);
+      const terfi = p.pumpDays === 3.5 && h.kalemler[pi].haftalik + h.kalemler[vi].haftalik > 0 ? (() => {
+        const gunL = h.kalemler[pi].calismaGunu + h.kalemler[vi].calismaGunu, diger = h.haftalik - 3.5 * gunL;
+        return ` ${pOzgun && vOzgun && aracVar ? 'Terfi ve aracın' : pOzgun && !aracVar ? 'Terfi istasyonlarının' : 'Gün aşırı çalışanların'} 3 gün çalıştığı haftada toplam **${LT(diger + 3 * gunL)}**, 4 gün çalıştığı haftada **${LT(diger + 4 * gunL)}** tüketiriz.`;
+      })() : '';
+      if (g.ilk === g.son) {
+        const kalan = bir.format(g.enAz) === bir.format(g.enCok) ? LT(g.enAz) : `${bir.format(g.enAz)}–${LT(g.enCok)}`;
+        yaz(bas + terfi + (g.son > 1 ? ` Yakıt ${tam.format(g.son - 1)} tam gün yeter. ${gunAy(son)} sabahı depoda ${kalan} kalır ve yakıt` : ' Yakıt') + ` **${aralikYaz(g.son, g.son, false, true)}** biter.`, no ? 100 : 0);
+      } else {
+        yaz(bas + terfi, no ? 100 : 0);
+        const degisken = h.kalemler.filter(k => k.calismaGunu > 0 && Number.isInteger(k.gun) && k.gun % 7 !== 0);
+        const sebep = lOzgun && degisken.length === 1 && degisken[0].ad === 'Loder' ? 'Loderin haftanın hangi günlerinde çalıştığına' : 'Çalışma günlerinin haftanın hangi günlerine geldiğine';
+        yaz(`${sebep} göre yakıt ` + (g.son - g.ilk === 1 ? `**${gunAy(ilk)}’${AY_DE[ilk.getUTCMonth()]}** veya **${gunAy(son)}’${AY_DE[son.getUTCMonth()]}** biter.` : `**${gunAy(ilk)} ile ${gunAy(son)} arasında** biter.`)
+          + ` ${gunAy(son)}’${AY_E[son.getUTCMonth()]} kalırsa o sabah depoda en çok **${LT(g.enCok)}** olur.`);
+      }
+    });
+
+    /* Adım adım */
+    const adimlar = [], ara = kopya(A);
+    const degisti = alanlarX => { const d = alanlarX.filter(n => ara[n] !== B[n]); d.forEach(n => { ara[n] = B[n]; }); return d; };
+    const ekle = ad => { const h = hesapla(ara, stok); if (h.haftalik > 0) adimlar.push([ad, h, bitisAraligi(ara, stok)]); };
+    const de = ad => adimlar.length ? ` ${kalinUnlu(ad) ? 'da' : 'de'}` : '';
+    let d = degisti(jen.flatMap(({ k }) => [k.key + 'Rate', k.key + 'Days', k.key + 'Hours']));
+    if (d.length) ekle(sA !== null && sB !== null && sA !== sB && d.every(n => n.endsWith('Hours')) ? `Jeneratörleri ${uc.format(sB)} saate ${sB < sA ? 'indirirsek' : 'çıkarırsak'}` : 'Jeneratörleri ikinci plandaki gibi çalıştırırsak');
+    d = degisti(['loaderRate', 'loaderDays']);
+    if (d.length && lA.haftalik + lB.haftalik > 0) {
+      const ozel = lB.gun === 7 || lB.gun === 3.5 || !lB.gun || !lA.gun;
+      ekle(d.includes('loaderRate') ? `${lAd}${de(lAd)} ikinci plandaki gibi çalışırsa` : lOzgun && !ozel ? `Loderi${de('i')} haftada ${uc.format(lB.gun)} güne ${lB.gun < lA.gun ? 'indirirsek' : 'çıkarırsak'}` : `${lAd}${de(lAd)} ${lB.gun ? `${kucuk(gunYaz(lB.gun))} çalışırsa` : 'çalışmazsa'}`);
+    }
+    d = degisti(['pumpRate', 'pumpDays', 'vehicleRate']);
+    if (d.length && tA + tB > 0) ekle(`${kisaAd}${de(kisaAd)} ${d.length > 1 || d[0] !== 'pumpDays' ? 'ikinci plandaki gibi çalışırsa' : pB.gun ? `${kucuk(gunYaz(pB.gun))} çalışırsa` : 'çalışmazsa'}`);
+    if (adimlar.length) {
+      let once = a.haftalik; const hepAzalir = adimlar.every(s => { const ok = s[1].haftalik < once + 1e-6; once = s[1].haftalik; return ok; });
+      baslik(hepAzalir ? 'Çalışma süresini adım adım azaltırsak' : 'İlk plandan ikinci plana adım adım geçersek');
+      yaz(`Her satır önceki değişiklikleri de içerir. ${hepAzalir ? 'Kazanılan gün sayısı' : 'Gün farkı'} ilk plana göre hesaplanmıştır.`, 0, 120);
+      const gun = v => Math.abs(v) < 0.05 ? '0 gün' : `${v < 0 ? '−' : ''}${bir.format(Math.abs(v))} gün`;
+      x.push(wTablo([4110, 1701, 2296, 1928], ['Uygulama', 'Haftalık ort.', 'Bitiş tarihi', hepAzalir ? 'Gün kazancı' : 'Gün farkı'],
+        [['İlk planı uygularsak', L(a.haftalik), aralikYaz(aB.ilk, aB.son, true), '—'], ...adimlar.map(([ad, h, g]) => [ad, L(h.haftalik), aralikYaz(g.ilk, g.son, true), gun(h.sure - a.sure)])],
+        { yesil: 3, kalin: 1, yuk: [500, 480, 520], ad: 'Çalışma süresine göre haftalık tüketim ve kazanılan süre' }));
+    }
+    yaz(esit ? 'İki planın haftalık tüketimi aynı, yakıt aynı sürede biter.'
+      : fark > 0 ? `İkinci planla haftada ortalama **${LT(fark)}** daha az yakıt kullanırız. Tüketim **%${bir.format(fark / a.haftalik * 100)}** azalır ve aynı yakıtla yaklaşık **${bir.format(kazanc)} gün kazanırız.**`
+        : `İkinci planla haftada ortalama **${LT(-fark)}** daha fazla yakıt kullanırız. Tüketim **%${bir.format(-fark / a.haftalik * 100)}** artar ve aynı yakıt yaklaşık **${bir.format(-kazanc)} gün erken biter.**`, 180);
+    return x.join('');
+  }
+
+  /* ---------- Word belgesi: dosya biçimi (.docx, dış kütüphane yok) ---------- */
+  const xmlKacis = m => String(m).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const wYazi = (m, kalin, renk) => `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:b w:val="${kalin ? 1 : 0}"/><w:color w:val="${renk}"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${xmlKacis(m)}</w:t></w:r>`;
+  function wParagraf(m, o) { // **kalın** işaretini okur
+    const renk = o.stil === 'Title' ? '000000' : o.stil ? '203E59' : '141F26';
+    return `<w:p><w:pPr>${o.stil ? `<w:pStyle w:val="${o.stil}"/>` : ''}${o.stil === 'Heading1' ? '<w:keepNext/>' : ''}${o.yeniSayfa ? '<w:pageBreakBefore/>' : ''}<w:spacing w:before="${o.once}" w:after="${o.sonra}"/>${o.orta ? '<w:jc w:val="center"/>' : ''}</w:pPr>`
+      + m.split('**').map((s, i) => s ? wYazi(s, !!o.stil || i % 2 === 1, renk) : '').join('') + '</w:p>';
+  }
+  function wTablo(genislik, baslik, satirlar, o) {
+    const kenar = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(k => `<w:${k} w:val="single" w:sz="6" w:space="0" w:color="D9D9D9"/>`).join('');
+    const hucre = (m, i, dolgu, renk, kalin) => `<w:tc><w:tcPr><w:tcW w:w="${genislik[i]}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${dolgu}"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="${i ? 'center' : 'left'}"/></w:pPr>${wYazi(m, kalin, renk)}</w:p></w:tc>`;
+    const satir = (h, yuk, bas) => `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${yuk}" w:hRule="atLeast"/>${bas ? '<w:tblHeader/>' : ''}</w:trPr>${h}</w:tr>`;
+    return `<w:tbl><w:tblPr><w:tblW w:w="${genislik.reduce((t, g) => t + g, 0)}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${kenar}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="55" w:type="dxa"/><w:left w:w="95" w:type="dxa"/><w:bottom w:w="55" w:type="dxa"/><w:right w:w="95" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/><w:tblCaption w:val="${o.ad}"/></w:tblPr><w:tblGrid>${genislik.map(g => `<w:gridCol w:w="${g}"/>`).join('')}</w:tblGrid>`
+      + satir(baslik.map((m, i) => hucre(m, i, i === o.yesil ? '135C63' : '203E59', 'FFFFFF', true)).join(''), o.yuk[0], true)
+      + satirlar.map((s, n) => {
+        const kalin = n >= satirlar.length - o.kalin, zemin = n % 2 ? 'F4F7F9' : 'FFFFFF';
+        return satir(s.map((m, i) => hucre(m, i, kalin ? (i === o.yesil ? 'E2F1EF' : 'E5EDF4') : zemin, kalin && i === o.yesil ? '135C63' : '1D3042', kalin)).join(''), o.yuk[kalin ? 2 : 1]);
+      }).join('') + '</w:tbl>';
+  }
+  function zipYap(dosyalar) { // Sıkıştırmasız ZIP
+    const kod = new TextEncoder(), tablo = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    const crc = b => { let c = 0xFFFFFFFF; for (const x of b) c = tablo[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    const basla = (imza, alanlarX) => { const v = new DataView(new ArrayBuffer(4 + alanlarX.reduce((t, a) => t + a[0], 0))); v.setUint32(0, imza, true); let y = 4; for (const [n, d] of alanlarX) { if (n === 2) v.setUint16(y, d, true); else v.setUint32(y, d, true); y += n; } return new Uint8Array(v.buffer); };
+    const parca = [], dizin = []; let yer = 0;
+    for (const [ad, metin] of dosyalar) {
+      const a = kod.encode(ad), b = kod.encode(metin), c = crc(b), ortak = [[2, 20], [2, 0x0800], [2, 0], [2, 0], [2, 0x21], [4, c], [4, b.length], [4, b.length], [2, a.length], [2, 0]];
+      const bas = basla(0x04034b50, ortak);
+      parca.push(bas, a, b);
+      dizin.push(basla(0x02014b50, [[2, 20], ...ortak, [2, 0], [2, 0], [2, 0], [4, 0], [4, yer]]), a);
+      yer += bas.length + a.length + b.length;
+    }
+    const boy = dizin.reduce((t, d) => t + d.length, 0);
+    return [...parca, ...dizin, basla(0x06054b50, [[2, 0], [2, 0], [2, dosyalar.length], [2, dosyalar.length], [4, boy], [4, yer], [2, 0]])];
+  }
+  function wordDosyasi() {
+    for (const p of PLANLAR) {
+      const h = hesapla(durum.plans[p], durum.stock), ad = p === 'a' ? '1. planın' : '2. planın';
+      if (!(durum.stock > 0)) return { hata: 'Word için önce başlangıç yakıtını yaz.' };
+      if (!(h.haftalik > 0)) return { hata: `Word iki planı karşılaştırır. ${ad} tüketimlerini de yaz.` };
+      if (h.sure > 36500) return { hata: `${ad} tüketimi çok küçük, değerleri kontrol et.` };
+    }
+    const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PK = 'http://schemas.openxmlformats.org/package/2006', CT = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+    const yaziTipi = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/>';
+    const zip = zipYap([
+      ['[Content_Types].xml', `${X}<Types xmlns="${PK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${CT}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${CT}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${CT}.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`],
+      ['_rels/.rels', `${X}<Relationships xmlns="${PK}/relationships"><Relationship Id="rId1" Type="${OD}/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="${PK}/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`],
+      ['docProps/core.xml', `${X}<cp:coreProperties xmlns:cp="${PK}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Yakıt Tüketimi ve Stok Süresi</dc:title><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`],
+      ['word/_rels/document.xml.rels', `${X}<Relationships xmlns="${PK}/relationships"><Relationship Id="rId1" Type="${OD}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${OD}/settings" Target="settings.xml"/></Relationships>`],
+      ['word/settings.xml', `${X}<w:settings ${W}><w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`],
+      ['word/styles.xml', `${X}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr>${yaziTipi}<w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="tr-TR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:rPr><w:color w:val="1D3042"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:rPr><w:b/><w:color w:val="000000"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="203E59"/></w:rPr></w:style></w:styles>`],
+      ['word/document.xml', `${X}<w:document ${W}><w:body>${belgeIcerigi()}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="964" w:right="935" w:bottom="850" w:left="935" w:header="340" w:footer="340" w:gutter="0"/></w:sectPr></w:body></w:document>`]
+    ]);
+    return { dosya: new File(zip, `Yakıt Tüketimi ve Stok Süresi - ${baslangic.split('-').reverse().join('.')}.docx`, { type: `${CT}.document` }) };
+  }
+  function dosyaIndir(dosya) {
+    const a = document.createElement('a'), adres = URL.createObjectURL(dosya);
+    a.href = adres; a.download = dosya.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(adres), 60000);
+  }
+  const paylasabilir = () => { try { return !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })] }); } catch (e) { return false; } };
+  function kapaliYaz() { PLANLAR.forEach(p => { $('kapali-' + p).value = durum.plans[p].kapali || ''; }); }
+  function kapaliUyar() { PLANLAR.forEach(p => { $('kapaliUyari-' + p).textContent = kapaliDurum(durum.plans[p]).uyari; }); }
 
   /* ---------- Özet metni ve kopyalama ---------- */
   function ozetMetni(planlar) {
@@ -634,6 +932,7 @@ window.addEventListener('error', function (olay) {
       const p = dugme.dataset.hedef;
       durum.plans[p] = kopya(VARSAYILAN.plans[p]);
       document.querySelectorAll(`input[data-plan-id="${p}"]`).forEach(alaniYaz);
+      kapaliYaz();
       yenile(`${p === 'a' ? '1' : '2'}. Plan temizlendi.`);
     },
     'olcum-ekle'() {
@@ -667,6 +966,20 @@ window.addEventListener('error', function (olay) {
       dugme.textContent = 'Kopyalandı';
       setTimeout(() => { dugme.textContent = dugme.dataset.yazi; }, 2000);
     },
+    word() {
+      const w = wordDosyasi();
+      if (w.hata) { durumYaz(w.hata, true); return; }
+      dosyaIndir(w.dosya);
+      durumYaz('Word dosyası indirildi: ' + w.dosya.name);
+    },
+    async 'word-gonder'() {
+      const w = wordDosyasi();
+      if (w.hata) { durumYaz(w.hata, true); return; }
+      try { await navigator.share({ files: [w.dosya] }); } catch (e) {
+        if (e && e.name === 'AbortError') return; // Kullanıcı vazgeçti
+        dosyaIndir(w.dosya); durumYaz('Paylaşım açılamadı, Word dosyası indirildi. Mesaja ek olarak ekle.');
+      }
+    },
     yazdir() { window.print(); }
   };
   const guvenli = is => async olay => { try { await is(olay); } catch (e) { console.error(e); window.hataGoster(e); } };
@@ -689,6 +1002,8 @@ window.addEventListener('error', function (olay) {
       el.addEventListener('change', guvenli(() => adlariYaz()));
     });
     $('startDate').addEventListener('input', guvenli(() => { tarihOku(); yenile('Hesap güncel.'); }));
+    $('wordGonder').hidden = !paylasabilir();
+    document.querySelectorAll('input[data-kapali]').forEach(el => el.addEventListener('input', guvenli(() => { durum.plans[el.dataset.kapali].kapali = el.value; yenile('Kapalı saatler kaydedildi.'); })));
     $('hedefTarih').addEventListener('input', guvenli(() => {
       const v = $('hedefTarih').value;
       if (v && !tarihGecerli(v)) return;
