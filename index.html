@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="Yakıtın kaç gün yeteceğini hesaplayan sayfa. Yazdıkların cihazında kalır.">
+<meta name="theme-color" content="#193c53">
+<title>Yakıt Planlayıcı</title>
+<style>
+:root{color-scheme:light;--ink:#183244;--muted:#4f6573;--navy:#193c53;--teal:#17656a;--line:#d7e0e5;--field:#aebfc9;--blue:#e8f0f5;--mint:#e5f2ef;--red:#a32020}
+*{box-sizing:border-box}
+body{margin:0;background:#edf2f4;color:var(--ink);font:16px/1.5 "Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+.shell{max-width:1320px;margin:auto;padding:28px 24px 48px}
+h1{font-size:2.2rem;line-height:1.15;letter-spacing:-.02em}
+.lead{color:var(--muted);margin-top:6px;max-width:70ch}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px}
+:focus-visible{outline:3px solid #4aa3ac;outline-offset:2px}
+
+.button{min-height:44px;border:1px solid var(--field);border-radius:8px;background:#fff;padding:9px 16px;font-weight:600;cursor:pointer}
+.button:hover{background:#f1f5f7}
+.button.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.button.primary:hover{background:#0f2c3f}
+.button:active{transform:translateY(1px)}
+
+.hata{margin:18px 0 0;padding:14px 16px;border:2px solid var(--red);border-radius:10px;background:#fdf0f0;color:#6d1212}
+.hata strong{display:block}
+.hata code{display:block;margin-top:6px;font-size:.85rem;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+
+.shared{display:grid;grid-template-columns:220px 220px 1fr;gap:16px 20px;align-items:start;padding:18px 20px;margin:20px 0}
+.field label{display:block;font-size:.9rem;font-weight:600;margin-bottom:5px}
+.shared input{width:100%;min-height:44px;border:1px solid var(--field);border-radius:8px;padding:8px 11px;background:#fff}
+.actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;padding-top:27px}
+.status{grid-column:1/-1;color:var(--teal);font-weight:600;font-size:.92rem}
+.status.warn{color:var(--red)}
+
+input[aria-invalid=true]{border-color:var(--red)!important;background:#fdf3f3!important}
+.err{display:block;color:var(--red);font-size:.8rem;line-height:1.3;margin-top:4px;font-weight:600}
+
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.compare .panel{padding:16px 20px}
+.compare span{font-weight:600;color:var(--muted)}
+.compare strong{display:block;font-size:1.7rem;line-height:1.2;margin:2px 0 4px}
+.note{margin:14px 0 20px;font-size:1.02rem}
+
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px;align-items:start}
+.tools .panel{padding:16px 20px 18px}
+.tools h2{font-size:1.2rem;line-height:1.3}
+.tools .small{margin:4px 0 12px}
+.form{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:start}
+.form input{width:100%;min-height:44px;border:1px solid var(--field);border-radius:8px;padding:8px 11px;background:#fff}
+.form .button{margin-top:28px}
+.tools h3{font-size:1.02rem;margin:18px 0 6px}
+.olcum-liste{list-style:none;margin:14px 0 0;padding:0}
+.olcum-liste li{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding:4px 0}
+.olcum-liste b{margin-left:auto;white-space:nowrap}
+.olcum-liste small{display:block;color:var(--red)}
+.link{min-height:44px;border:0;background:none;padding:0 6px;color:var(--teal);font-weight:600;text-decoration:underline;cursor:pointer}
+#olcumSonuc td:not(:first-child){white-space:normal}
+#olcumSonuc .bitis td{font-weight:700;border-bottom:0}
+.hedefler{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.hedefler p{font-size:.92rem;line-height:1.4;margin-top:2px}
+.hedefler .button{margin-top:10px;width:100%;padding:8px 10px}
+.kopya{margin:0 0 18px;padding:14px 20px}
+.kopya textarea{width:100%;height:220px;margin-top:8px;font:inherit;border:1px solid var(--field);border-radius:8px;padding:10px}
+
+.plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.plan{overflow:hidden}
+.plan-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 20px;background:var(--navy);color:#fff}
+.plan[data-kart=b] .plan-head{background:var(--teal)}
+.plan-head h2{font-size:1.25rem;line-height:1.25}
+.plan-head p{color:#dcebf0;font-size:.9rem}
+.plan-head .button{background:transparent;border-color:rgba(255,255,255,.55);color:#fff;font-size:.9rem;white-space:nowrap}
+.plan-head .button:hover{background:rgba(255,255,255,.14)}
+.plan-body{padding:6px 20px 22px}
+.plan-body h3{font-size:1.05rem;margin:22px 0 8px}
+.apply-row{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px}
+
+table{width:100%;border-collapse:collapse}
+th,td{border-bottom:1px solid var(--line);padding:9px 8px;text-align:left;vertical-align:middle}
+th{font-size:.82rem;font-weight:600;color:#3f5a69;line-height:1.3}
+td:first-child,th:first-child{padding-left:0}
+td:last-child,th:last-child{padding-right:0}
+.controls td:first-child{font-weight:600}
+.controls input.ad{width:100%;min-width:120px;text-align:left;font-weight:600}
+.controls input{width:78px;min-height:40px;border:1px solid var(--field);border-radius:7px;padding:6px 8px;text-align:right;background:#fff}
+.inline{display:flex;align-items:center;gap:6px}
+.unit{font-size:.82rem;color:var(--muted);line-height:1.25}
+.fixed{font-size:.88rem;color:var(--muted)}
+
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.metric{border:1px solid var(--line);border-radius:9px;padding:9px 12px}
+.metric span{display:block;color:var(--muted);font-size:.85rem}
+.metric strong{display:block;font-size:1.13rem;line-height:1.35}
+.metric.main{background:var(--mint);border-color:#c0dcd3}
+
+.num th:not(:first-child),.num td:not(:first-child){text-align:right}
+.num td{font-size:.93rem}
+.num td:not(:first-child){white-space:nowrap}
+.num .total td{font-weight:700;border-top:2px solid var(--navy);border-bottom:0}
+.calendar th:nth-child(2),.calendar td:nth-child(2){text-align:left!important}
+.calendar .last td{font-weight:700;background:var(--blue)}
+.calendar .last td:first-child{padding-left:8px}
+.calendar .last td:last-child{padding-right:8px}
+.small{font-size:.88rem;color:var(--muted);margin-top:10px}
+footer{margin-top:22px;color:var(--muted);font-size:.88rem;max-width:90ch}
+
+@media(max-width:1080px){
+  .plans,.tools{grid-template-columns:1fr}
+  .shared{grid-template-columns:1fr 1fr}
+  .actions{grid-column:1/-1;justify-content:flex-start;padding-top:0}
+}
+@media(max-width:600px){
+  .shell{padding:18px 12px 32px}
+  h1{font-size:1.8rem}
+  .shared{padding:14px;gap:12px}
+  .actions .button{flex:1 1 auto}
+  .actions .primary,.apply-row .button{flex-basis:100%;width:100%}
+  .compare{gap:10px}
+  .tools .panel{padding:14px}
+  .form{grid-template-columns:1fr 1fr}
+  .form .button{grid-column:1/-1;margin-top:0}
+  .compare .panel{padding:12px}
+  .compare strong{font-size:1.3rem}
+  .compare p{font-size:.9rem;line-height:1.35}
+  .plan-head{padding:12px 14px}
+  .plan-body{padding:2px 14px 18px}
+  .controls thead{display:none}
+  .controls tr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .controls td{display:block;border:0;padding:0}
+  .controls td:first-child{grid-column:1/-1}
+  .controls td::before{content:attr(data-label);display:block;font-size:.8rem;color:var(--muted);margin-bottom:3px}
+  .controls td:first-child::before{display:none}
+  .controls td.yok{display:none}
+  .controls input{width:100%;min-height:44px;font-size:16px}
+  .controls .inline{display:block}
+  .controls .unit{display:block;margin-top:2px}
+  .metric{padding:8px 10px}
+  .metric strong{font-size:1.02rem}
+  .num td,.num th{padding-left:4px;padding-right:4px}
+  .num td{font-size:.87rem}
+  .num th{font-size:.77rem}
+}
+@media(max-width:380px){.shared{grid-template-columns:1fr}}
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff;font-size:10pt}
+  .shell{padding:0;max-width:none}
+  .actions,.apply-row,.plan-head .button,.status,.form,.link,.hedefler .button,.kopya{display:none!important}
+  .tools{display:block}
+  .tools .panel{margin-bottom:10px;break-inside:avoid}
+  .plans{display:block}
+  .plan{border:0;overflow:visible}
+  .plan+.plan{break-before:page}
+  .plan-head{background:none!important;color:#000;border-bottom:2px solid #000;padding:6px 0}
+  .plan-head p{color:#333}
+  .plan-body{padding:0}
+  .controls input,.shared input{border:0;padding:0;min-height:0}
+  th,td{padding:4px 6px}
+  tr,.metric{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<main class="shell">
+<header>
+  <h1>Yakıt Planlayıcı</h1>
+  <p class="lead">İki çalışma planını ayrı ayrı ayarla; yakıtın kaç gün yeteceğini, ne zaman biteceğini ve hafta hafta ne kadar kalacağını gör. Yazdıkların yalnız bu cihazda kalır, kimseye gönderilmez.</p>
+</header>
+
+<noscript><div class="hata"><strong>Hesaplama çalışmıyor: JavaScript kapalı.</strong>Sayfayı Chrome, Edge, Safari veya Firefox ile aç.</div></noscript>
+<div class="hata" id="hata" role="alert" hidden><strong>Uygulamada bir hata oluştu. Ekrandaki sonuçlar güncel olmayabilir.</strong>Sayfayı yenile. Sürerse aşağıdaki satırı ilet.<code id="hataMetni"></code></div>
+
+<section class="panel shared" aria-label="Ortak bilgiler">
+  <div class="field"><label for="stock">Başlangıç yakıtı (litre)</label><input id="stock" type="text" inputmode="decimal" autocomplete="off" placeholder="0" data-plan-id="ortak" data-alan="stock"></div>
+  <div class="field"><label for="startDate">Başlangıç tarihi</label><input id="startDate" type="date" min="2000-01-01" max="2100-12-31"></div>
+  <div class="actions">
+    <button class="button primary" type="button" data-is="uygula">Uygula ve hesapla</button>
+    <button class="button" type="button" data-is="kopyala" data-hedef="ab">Özeti kopyala</button>
+    <button class="button" type="button" data-is="sifirla">Hepsini temizle</button>
+    <button class="button" type="button" data-is="yazdir">Yazdır / PDF</button>
+  </div>
+  <p class="status" id="durum" role="status">Değerleri değiştirince hesap kendiliğinden yenilenir.</p>
+</section>
+
+<section class="compare" aria-label="Planların karşılaştırması">
+  <div class="panel"><span>1. Plan</span><strong id="sure-a">–</strong><p id="ozet-a"></p></div>
+  <div class="panel"><span>2. Plan</span><strong id="sure-b">–</strong><p id="ozet-b"></p></div>
+</section>
+<p class="note" id="karsilastirma"></p>
+
+<section class="panel kopya" id="kopyaKutusu" hidden>
+  <label for="kopyaMetni">Tarayıcı kopyalamaya izin vermedi. Metni seçip elle kopyala:</label>
+  <textarea id="kopyaMetni" readonly></textarea>
+</section>
+
+<section class="tools" aria-label="Depo ölçümü ve hedef tarih">
+  <div class="panel">
+    <h2>Depo ölçümü</h2>
+    <p class="small">Depoda kalan yakıtı ölçtükçe yaz. Gerçek tüketim ve düzeltilmiş bitiş tarihi çıkar. Ölçüm sabah yapılmış sayılır.</p>
+    <div class="form">
+      <div class="field"><label for="olcumTarih">Ölçüm tarihi</label><input id="olcumTarih" type="date" min="2000-01-01" max="2100-12-31"></div>
+      <div class="field"><label for="olcumLitre">Depoda kalan (litre)</label><input id="olcumLitre" type="text" inputmode="decimal" autocomplete="off"></div>
+      <button class="button" type="button" data-is="olcum-ekle">Ölçümü ekle</button>
+    </div>
+    <div id="olcumSonuc"></div>
+  </div>
+  <div class="panel">
+    <h2>Şu tarihe kadar yetsin</h2>
+    <p class="small">Tarihi seç, jeneratörlerin günde en çok kaç saat çalışabileceğini gör. Loder, terfi ve araç plandaki gibi kalır.</p>
+    <div class="form">
+      <div class="field"><label for="hedefTarih">Hedef tarih</label><input id="hedefTarih" type="date" min="2000-01-01" max="2100-12-31"></div>
+    </div>
+    <div id="hedefSonuc"></div>
+  </div>
+</section>
+
+<section class="plans" aria-label="Yakıt planları">
+  <article class="panel plan" data-kart="a">
+    <div class="plan-head"><div><h2>1. Plan</h2><p>Birinci çalışma düzeni</p></div><button class="button" type="button" data-is="plan-sifirla" data-hedef="a">Planı temizle</button></div>
+    <div class="plan-body"><div id="girdi-a"></div><div class="apply-row"><button class="button primary" type="button" data-is="uygula">Uygula ve hesapla</button><button class="button" type="button" data-is="kopyala" data-hedef="a">Bu planı kopyala</button></div><div id="sonuc-a"></div></div>
+  </article>
+  <article class="panel plan" data-kart="b">
+    <div class="plan-head"><div><h2>2. Plan</h2><p>Karşılaştırmak istediğin düzen</p></div><button class="button" type="button" data-is="plan-sifirla" data-hedef="b">Planı temizle</button></div>
+    <div class="plan-body"><div id="girdi-b"></div><div class="apply-row"><button class="button primary" type="button" data-is="uygula">Uygula ve hesapla</button><button class="button" type="button" data-is="kopyala" data-hedef="b">Bu planı kopyala</button></div><div id="sonuc-b"></div></div>
+  </article>
+</section>
+<footer>Bitiş tarihleri yaklaşıktır, çünkü takvim haftalık ortalama tüketimle hesaplanır. Loderin haftanın hangi günlerinde çalıştığı ve gün aşırı kullanımın hangi güne denk geldiği gerçek bitiş tarihini değiştirebilir.</footer>
+</main>
+
+<!-- Hata yakalayıcı ayrı bir blokta: asıl kod hiç başlamasa bile hatayı ekranda gösterir. -->
+<script>
+window.hataGoster = function (hata) {
+  var kutu = document.getElementById('hata');
+  document.getElementById('hataMetni').textContent = (hata && hata.message) ? hata.message : String(hata);
+  kutu.hidden = false;
+};
+window.addEventListener('error', function (olay) {
+  window.hataGoster((olay.message || 'Bilinmeyen hata') + (olay.lineno ? ' (satır ' + olay.lineno + ')' : ''));
+});
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Başlangıç değerleri ---------- */
+  const VARSAYILAN = {
+    stock: 0,
+    plans: {
+      a: { gen1Rate: 0, gen1Days: 7, gen1Hours: 24, gen2Rate: 0, gen2Days: 7, gen2Hours: 24, gen3Rate: 0, gen3Days: 7, gen3Hours: 24, loaderRate: 0, loaderDays: 0, pumpRate: 0, pumpDays: 0, vehicleRate: 0 },
+      b: { gen1Rate: 0, gen1Days: 7, gen1Hours: 24, gen2Rate: 0, gen2Days: 7, gen2Hours: 24, gen3Rate: 0, gen3Days: 7, gen3Hours: 24, loaderRate: 0, loaderDays: 0, pumpRate: 0, pumpDays: 0, vehicleRate: 0 }
+    }
+  };
+  const KALEMLER = [
+    { key: 'gen1', ad: 'Jeneratör 1', saat: true },
+    { key: 'gen2', ad: 'Jeneratör 2', saat: true },
+    { key: 'gen3', ad: 'Jeneratör 3', saat: true },
+    { key: 'loader', ad: 'Loder' },
+    { key: 'pump', ad: 'Terfi istasyonları' },
+    { key: 'vehicle', ad: 'Araç', gunKaynagi: 'pump' }
+  ];
+  const ILK_ADLAR = KALEMLER.map(k => k.ad);
+  const esc = m => String(m).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const PLANLAR = ['a', 'b'];
+  const KAYIT = 'yakit-planlayici-web-v1';
+  const EN_COK_SATIR = 260;
+
+  const $ = id => document.getElementById(id);
+  const kopya = v => JSON.parse(JSON.stringify(v));
+
+  /* ---------- Sayı ve tarih ---------- */
+  const bicim = n => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: n });
+  const tam = bicim(0), bir = bicim(1), iki = bicim(2), uc = bicim(3);
+  const uzunTarih = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const kisaTarih = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const kisaYilli = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+  function bugun() {
+    const t = new Date();
+    return [t.getFullYear(), String(t.getMonth() + 1).padStart(2, '0'), String(t.getDate()).padStart(2, '0')].join('-');
+  }
+  function tarihGecerli(s) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) && +s.slice(0, 4) >= 2000 && +s.slice(0, 4) <= 2100 && !isNaN(Date.parse(s));
+  }
+  function gunEkle(iso, gun) {
+    const [y, a, g] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, a - 1, g + gun));
+  }
+  function tarihYaz(iso, gun) {
+    const t = gunEkle(iso, gun);
+    return isNaN(t) || t.getUTCFullYear() > 9999 ? 'çok uzak bir tarih' : uzunTarih.format(t);
+  }
+  /* "3,5", "3.5", "12500" ve "12.500" yazımlarının hepsini okur. Okuyamazsa NaN döner. */
+  function sayiOku(metin) {
+    let s = String(metin).replace(/\s/g, '');
+    if (/^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(s)) s = s.replace(/\./g, '');
+    s = s.replace(',', '.');
+    return /^\d+\.?\d*$/.test(s) ? Math.round(Number(s) * 1000) / 1000 : NaN;
+  }
+  function enCok(alan) {
+    if (alan.endsWith('Days')) return 7;
+    if (alan.endsWith('Hours')) return 24;
+    return alan === 'stock' ? 100000000 : 1000000;
+  }
+  const uygunMu = (alan, v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= enCok(alan);
+
+  /* ---------- Durum ---------- */
+  let durum = kopya(VARSAYILAN);
+  let baslangic = bugun();
+  let olcumler = [];      // { tarih, litre }, tarihe göre sıralı
+  let hedefTarih = '';
+  let tarihElle = false; // Kullanıcı tarih seçmediyse her açılışta bugün kullanılır.
+
+  /* ---------- Yerel kayıt: çalışmazsa hesap etkilenmez ---------- */
+  function kaydet() {
+    try {
+      window.localStorage.setItem(KAYIT, JSON.stringify({ durum, tarih: tarihElle ? baslangic : null, olcumler, hedefTarih, adlar: KALEMLER.map(k => k.ad) }));
+      return true;
+    } catch (e) { return false; }
+  }
+  function kayittanYukle() {
+    try {
+      const k = JSON.parse(window.localStorage.getItem(KAYIT));
+      if (!k || !k.durum) return;
+      if (uygunMu('stock', k.durum.stock)) durum.stock = k.durum.stock;
+      for (const p of PLANLAR) {
+        const eski = (k.durum.plans || {})[p] || {};
+        for (const alan of Object.keys(durum.plans[p])) if (uygunMu(alan, eski[alan])) durum.plans[p][alan] = eski[alan];
+      }
+      if (typeof k.tarih === 'string' && tarihGecerli(k.tarih)) { baslangic = k.tarih; tarihElle = true; }
+      if (Array.isArray(k.adlar)) KALEMLER.forEach((x, i) => { if (typeof k.adlar[i] === 'string' && k.adlar[i].trim()) x.ad = k.adlar[i].slice(0, 40); });
+      if (Array.isArray(k.olcumler)) olcumler = k.olcumler
+        .filter(o => o && typeof o.tarih === 'string' && tarihGecerli(o.tarih) && uygunMu('stock', o.litre))
+        .map(o => ({ tarih: o.tarih, litre: o.litre })).sort((x, y) => x.tarih < y.tarih ? -1 : 1);
+      if (typeof k.hedefTarih === 'string' && tarihGecerli(k.hedefTarih)) hedefTarih = k.hedefTarih;
+    } catch (e) { /* Kayıt okunamadı: başlangıç değerleriyle devam. */ }
+  }
+
+  /* ---------- Hesap ---------- */
+  function hesapla(p, stok) {
+    const kalemler = KALEMLER.map(k => {
+      const calismaGunu = p[k.key + 'Rate'] * (k.saat ? p[k.key + 'Hours'] / 24 : 1);
+      const gun = p[(k.gunKaynagi || k.key) + 'Days'];
+      return { ad: k.ad, calismaGunu, gun, haftalik: calismaGunu * gun };
+    });
+    const haftalik = kalemler.reduce((t, k) => t + k.haftalik, 0);
+    const gunluk = haftalik / 7;
+    const sure = haftalik > 0 ? stok * 7 / haftalik : Infinity;
+    for (const k of kalemler) k.toplam = haftalik > 0 ? k.haftalik * sure / 7 : 0;
+    // Yakıtın bittiği gün: başlangıç tarihine eklenecek gün sayısı (72,32 günde 72).
+    const sonGun = haftalik > 0 ? Math.max(0, Math.ceil(sure - 1e-9) - 1) : null;
+    return { kalemler, haftalik, gunluk, aylik: haftalik * 30 / 7, sure, sonGun, stok };
+  }
+  function takvim(h) {
+    const satirlar = [];
+    if (!(h.haftalik > 0) || !(h.stok > 0)) return satirlar;
+    const hafta = Math.ceil(h.sure / 7 - 1e-9);
+    for (let i = 0; i < Math.min(hafta, EN_COK_SATIR); i++) {
+      const once = Math.max(0, h.stok - h.haftalik * i);
+      const tuketim = Math.min(once, h.haftalik);
+      const son = i === hafta - 1;
+      satirlar.push({ no: i + 1, ilk: i * 7, bitis: son ? h.sonGun : i * 7 + 6, tuketim, kalan: son ? 0 : Math.max(0, once - tuketim), son });
+    }
+    satirlar.toplamHafta = hafta;
+    return satirlar;
+  }
+
+  /* ---------- Depo ölçümü ---------- */
+  const gunFarki = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+  function olcumDurumu() {
+    const sayilan = olcumler.filter(o => o.tarih > baslangic);
+    if (!sayilan.length) return null;
+    const dizi = [{ tarih: baslangic, litre: durum.stock }, ...sayilan];
+    // Yakıt bir önceki kayda göre arttıysa ikmal gelmiştir: tüketim o ölçümden sonra sayılır.
+    let ilk = 0;
+    for (let i = 1; i < dizi.length; i++) if (dizi[i].litre > dizi[i - 1].litre) ilk = i;
+    const bas = dizi[ilk], son = dizi[dizi.length - 1], gun = gunFarki(bas.tarih, son.tarih);
+    return { bas, son, gun, ikmal: ilk > 0, giden: bas.litre - son.litre, gunluk: gun > 0 ? (bas.litre - son.litre) / gun : null };
+  }
+  function kalanSure(litre, gunluk, tarih) {
+    if (gunluk === null) return { sure: '–', bitis: '–' };
+    if (!(litre > 0)) return { sure: '0 gün', bitis: 'Yakıt yok' };
+    if (!(gunluk > 0)) return { sure: 'Tükenmez', bitis: 'Tüketim yok' };
+    const gun = litre / gunluk;
+    return { sure: `${iki.format(gun)} gün`, bitis: tarihYaz(tarih, Math.max(0, Math.ceil(gun - 1e-9) - 1)) };
+  }
+
+  /* ---------- Tersten hesap: hedef tarihe yetmesi için jeneratör saati ---------- */
+  function tersHesap(p, litre, gun) {
+    const kota = litre * 7 / gun; // Hedef günün sonuna kadar yetmesi için haftalık sınır
+    let diger = 0, birSaat = 0;
+    for (const k of KALEMLER) {
+      const haftalik = p[k.key + 'Rate'] * p[(k.gunKaynagi || k.key) + 'Days'];
+      if (k.saat) birSaat += haftalik / 24; else diger += haftalik;
+    }
+    if (diger > kota + 1e-9) return { durum: 'yetmez' };
+    if (!(birSaat > 0)) return { durum: 'yeter' };
+    const saat = Math.floor((kota - diger) / birSaat * 10 + 1e-9) / 10; // aşağı yuvarlanır ki hedef tutsun
+    if (saat >= 24) return { durum: 'yeter' };
+    return saat > 0 ? { durum: 'saat', saat } : { durum: 'yetmez' };
+  }
+
+  /* ---------- Giriş alanları ---------- */
+  function girdi(plan, alan, etiket) {
+    return `<input type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="${etiket}" data-plan-id="${plan}" data-alan="${alan}">`;
+  }
+  function girdileriKur(plan) {
+    const satirlar = KALEMLER.map(k => {
+      const birim = k.saat ? 'L / 24 saat' : 'L / çalışma günü';
+      const gun = k.gunKaynagi
+        ? `<span class="fixed">Terfiyle aynı: <b data-arac-gun="${plan}"></b> gün</span>`
+        : `<div class="inline">${girdi(plan, k.key + 'Days', k.ad + ', haftada kaç gün')}<span class="unit">gün</span></div>`;
+      const saat = k.saat
+        ? `<div class="inline">${girdi(plan, k.key + 'Hours', k.ad + ', günde kaç saat')}<span class="unit">saat</span></div>`
+        : '<span class="fixed">–</span>';
+      return `<tr><td><input class="ad" type="text" maxlength="40" autocomplete="off" aria-label="${k.ad}, kalemin adı" data-ad="${k.key}"></td><td data-label="Tüketim"><div class="inline">${girdi(plan, k.key + 'Rate', k.ad + ', ' + birim)}<span class="unit">${birim}</span></div></td><td data-label="Haftada">${gun}</td><td data-label="Günde"${k.saat ? "" : ' class="yok"'}>${saat}</td></tr>`;
+    }).join('');
+    $('girdi-' + plan).innerHTML = `<h3>Ayarlar</h3><table class="controls"><thead><tr><th scope="col">Kalem</th><th scope="col">Tüketim</th><th scope="col">Haftada</th><th scope="col">Günde</th></tr></thead><tbody>${satirlar}</tbody></table><p class="small">Adlara dokunup değiştirebilirsin. Gün aşırı çalışma için haftada 3,5 gün yaz.</p>`;
+  }
+  // Yalnız gerçek giriş alanları seçilir; plan kutuları bu seçiciye takılmaz.
+  const alanlar = () => document.querySelectorAll('input[data-alan]');
+  const hedef = el => el.dataset.planId === 'ortak' ? durum : durum.plans[el.dataset.planId];
+
+  function hataYaz(el, metin) {
+    const kutu = el.closest('td') || el.parentElement;
+    let not = kutu.querySelector('.err');
+    if (!metin) { el.removeAttribute('aria-invalid'); if (not) not.remove(); return; }
+    el.setAttribute('aria-invalid', 'true');
+    if (!not) { not = document.createElement('small'); not.className = 'err'; kutu.appendChild(not); }
+    not.textContent = metin;
+  }
+  function alanOku(el) {
+    const alan = el.dataset.alan, v = el.value.trim() ? sayiOku(el.value) : 0;
+    if (!uygunMu(alan, v)) {
+      hataYaz(el, Number.isNaN(v) ? 'Sayı yaz' : `En çok ${tam.format(enCok(alan))}`);
+      return false;
+    }
+    hedef(el)[alan] = v;
+    hataYaz(el, '');
+    return true;
+  }
+  function tarihOku() {
+    const el = $('startDate');
+    if (!tarihGecerli(el.value)) { hataYaz(el, 'Geçerli bir tarih seç'); return false; }
+    if (el.value !== baslangic) { baslangic = el.value; tarihElle = true; }
+    hataYaz(el, '');
+    return true;
+  }
+  function alaniYaz(el) { const v = hedef(el)[el.dataset.alan]; el.value = v ? uc.format(v) : ''; hataYaz(el, ''); }
+  function adlariYaz(haric) {
+    document.querySelectorAll('input[data-ad]').forEach(e => { if (e !== haric) e.value = KALEMLER.find(k => k.key === e.dataset.ad).ad; });
+  }
+  function hepsiniYaz() {
+    adlariYaz();
+    alanlar().forEach(alaniYaz);
+    $('startDate').value = baslangic;
+    hataYaz($('startDate'), '');
+    $('hedefTarih').value = hedefTarih;
+  }
+
+  /* ---------- Ekrana yazma ---------- */
+  const kutu = (ad, deger, ana) => `<div class="metric${ana ? ' main' : ''}"><span>${ad}</span><strong>${deger}</strong></div>`;
+
+  function sureMetni(h) { return h.haftalik > 0 ? `${iki.format(h.sure)} gün` : '–'; }
+  function bitisMetni(h) {
+    if (!(h.haftalik > 0)) return '–';
+    return h.stok > 0 ? tarihYaz(baslangic, h.sonGun) : 'Yakıt yok';
+  }
+  function planiCiz(plan) {
+    const h = hesapla(durum.plans[plan], durum.stock);
+    document.querySelectorAll(`[data-arac-gun="${plan}"]`).forEach(e => { e.textContent = uc.format(durum.plans[plan].pumpDays); });
+
+    let html = '<h3>Sonuç</h3><div class="metrics">'
+      + kutu('Yakıt yaklaşık kaç gün yeter', sureMetni(h), true)
+      + kutu('Tahmini bitiş (yaklaşık)', bitisMetni(h), true)
+      + kutu('Haftalık tüketim', bir.format(h.haftalik) + ' L')
+      + kutu('30 günlük tüketim', tam.format(h.aylik) + ' L')
+      + kutu('Günlük ortalama', iki.format(h.gunluk) + ' L')
+      + kutu('Başlangıç yakıtı', tam.format(h.stok) + ' L') + '</div>';
+
+    html += '<h3>Kalem kalem tüketim</h3><table class="num"><thead><tr><th scope="col">Kalem</th><th scope="col">Çalıştığı gün</th><th scope="col">Haftalık</th><th scope="col">Yakıt bitene kadar</th></tr></thead><tbody>'
+      + h.kalemler.map(k => `<tr><td>${esc(k.ad)}</td><td>${bir.format(k.calismaGunu)} L</td><td>${bir.format(k.haftalik)} L</td><td>${tam.format(k.toplam)} L</td></tr>`).join('')
+      + `<tr class="total"><td>Toplam</td><td></td><td>${bir.format(h.haftalik)} L</td><td>${tam.format(h.haftalik > 0 ? h.stok : 0)} L</td></tr></tbody></table>`;
+
+    const satirlar = takvim(h);
+    if (satirlar.length) {
+      html += '<h3>Hafta hafta kalan yakıt</h3><table class="num calendar"><thead><tr><th scope="col">Hafta</th><th scope="col">Tarih aralığı</th><th scope="col">Tüketim</th><th scope="col">Kalan</th></tr></thead><tbody>'
+        + satirlar.map(s => {
+          const ilk = gunEkle(baslangic, s.ilk), son = gunEkle(baslangic, s.bitis);
+          const aralik = s.ilk === s.bitis ? kisaYilli.format(ilk) : `${kisaTarih.format(ilk)} – ${kisaYilli.format(son)}`;
+          return `<tr${s.son ? ' class="last"' : ''}><td>${s.no}</td><td>${aralik}</td><td>${tam.format(s.tuketim)} L</td><td>${tam.format(s.kalan)} L</td></tr>`;
+        }).join('') + '</tbody></table>';
+      if (satirlar.toplamHafta > satirlar.length) html += `<p class="small">Yakıt ${tam.format(satirlar.toplamHafta)} hafta yetiyor; ilk ${EN_COK_SATIR} hafta gösterildi.</p>`;
+      html += '<p class="small">Takvim haftalık ortalamayla hesaplandı, bitiş tarihi yaklaşıktır.</p>';
+    }
+    $('sonuc-' + plan).innerHTML = html;
+    $('sure-' + plan).textContent = sureMetni(h);
+    $('ozet-' + plan).textContent = h.haftalik > 0 ? `Yaklaşık bitiş ${bitisMetni(h)}, haftada ${bir.format(h.haftalik)} L` : 'Tüketimleri ve çalışma günlerini yaz.';
+    return h;
+  }
+  function karsilastir(a, b) {
+    const el = $('karsilastirma');
+    if (!(a.haftalik > 0) || !(b.haftalik > 0)) { el.textContent = 'İki planı da doldurunca karşılaştırma burada çıkar.'; return; }
+    const fark = Math.abs(a.sure - b.sure), litre = Math.abs(a.haftalik - b.haftalik);
+    if (litre < 0.05) { el.textContent = 'İki plan aynı miktarda yakıt tüketiyor.'; return; }
+    el.textContent = `${a.haftalik < b.haftalik ? '1. Plan' : '2. Plan'} yaklaşık ${iki.format(fark)} gün daha uzun yeter ve haftada ${bir.format(litre)} litre az tüketir.`;
+  }
+  function olcumCiz(a, b) {
+    const o = olcumDurumu();
+    let html = '';
+    if (o) {
+      const litre = v => v === null ? '–' : iki.format(v) + ' L';
+      const sutun = [o.gunluk, a.gunluk, b.gunluk];
+      const son = sutun.map(g => kalanSure(o.son.litre, g, o.son.tarih));
+      const satir = (ad, d, sinif) => `<tr${sinif ? ` class="${sinif}"` : ''}><td>${ad}</td>${d.map(v => `<td>${v}</td>`).join('')}</tr>`;
+      if (o.gunluk !== null) {
+        const fark = (h, ad) => {
+          const f = o.gunluk - h.gunluk;
+          return Math.abs(f) < 0.5 ? `${ad} ile aynı` : `${ad}dan günde ${tam.format(Math.abs(f))} L ${f > 0 ? 'fazla' : 'az'}`;
+        };
+        html += `<h3>Gerçek tüketim ${fark(a, '1. plan')}, ${fark(b, '2. plan')}</h3>`;
+      }
+      html += '<table class="num"><thead><tr><th scope="col">Son ölçüme göre</th><th scope="col">Gerçek</th><th scope="col">1. Plan</th><th scope="col">2. Plan</th></tr></thead><tbody>'
+        + satir('Günlük tüketim', sutun.map(litre))
+        + (o.gun > 0 ? satir(`${o.gun} günde giden`, [tam.format(o.giden) + ' L', tam.format(a.gunluk * o.gun) + ' L', tam.format(b.gunluk * o.gun) + ' L']) : '')
+        + satir('Kalan süre', son.map(s => s.sure)) + satir('Yaklaşık bitiş', son.map(s => s.bitis), 'bitis') + '</tbody></table>';
+      if (o.ikmal) html += `<p class="small">${tarihYaz(o.bas.tarih, 0)} ölçümünde yakıt artmış, ikmal sayıldı. Gerçek tüketim ${o.gun > 0 ? 'bu ölçümden sonrasına göre hesaplandı.' : 'için bir ölçüm daha ekle.'}</p>`;
+    }
+    if (olcumler.length) html += '<ul class="olcum-liste">' + olcumler.slice().reverse().map(x =>
+      `<li><span>${tarihYaz(x.tarih, 0)}${x.tarih > baslangic ? '' : '<small>Başlangıç tarihinden sonra değil, sayılmıyor</small>'}${x.tarih > bugun() ? '<small>İleri tarihli deneme, işin bitince sil</small>' : ''}</span><b>${tam.format(x.litre)} L</b><button class="link" type="button" data-is="olcum-sil" data-tarih="${x.tarih}" aria-label="${tarihYaz(x.tarih, 0)} ölçümünü sil">Sil</button></li>`).join('') + '</ul>';
+    $('olcumSonuc').innerHTML = html;
+    dugmeleriBagla($('olcumSonuc'));
+  }
+  function hedefCiz() {
+    const el = $('hedefSonuc');
+    if (!hedefTarih) { el.innerHTML = ''; return; }
+    const o = olcumDurumu(), kaynak = o ? o.son : { tarih: baslangic, litre: durum.stock };
+    if (!(kaynak.litre > 0)) { el.innerHTML = '<p class="small">Önce yakıt miktarını yaz.</p>'; return; }
+    const gun = gunFarki(kaynak.tarih, hedefTarih) + 1;
+    if (gun < 1) { el.innerHTML = `<p class="err">Hedef tarih ${tarihYaz(kaynak.tarih, 0)} gününden önce olamaz.</p>`; return; }
+    el.innerHTML = '<div class="hedefler">' + PLANLAR.map(p => {
+      const no = p === 'a' ? '1' : '2', t = tersHesap(durum.plans[p], kaynak.litre, gun);
+      const metin = {
+        yeter: ['24 saat', 'Jeneratörler kesintisiz çalışsa da yeter.'],
+        yetmez: ['Yetmez', 'Jeneratörlere yakıt kalmıyor. Loder, terfi ve aracı azaltmak gerekir.']
+      }[t.durum];
+      if (metin) return `<div class="metric"><span>${no}. Plan</span><strong>${metin[0]}</strong><p>${metin[1]}</p></div>`;
+      const dk = Math.round(t.saat * 60);
+      return `<div class="metric main"><span>${no}. Plan, günde en çok</span><strong>${bir.format(t.saat)} saat</strong><p>${dk % 60 ? `${Math.floor(dk / 60)} saat ${dk % 60} dakika. ` : ''}Günde ${bir.format(24 - t.saat)} saat kapalı kalır.</p>`
+        + `<button class="button" type="button" data-is="saat-uygula" data-hedef="${p}" data-saat="${t.saat}">${no}. plana uygula</button></div>`;
+    }).join('') + `</div><p class="small">${tarihYaz(kaynak.tarih, 0)} günkü ${tam.format(kaynak.litre)} litreden hesaplandı${o ? ' (son ölçüm)' : ''}. Üç jeneratör kaleminin de aynı saat çalıştığı varsayılır.</p>`;
+    dugmeleriBagla(el);
+  }
+  function ciz() {
+    const a = planiCiz('a'), b = planiCiz('b');
+    karsilastir(a, b);
+    olcumCiz(a, b);
+    hedefCiz();
+  }
+
+  /* ---------- Özet metni ve kopyalama ---------- */
+  function ozetMetni(planlar) {
+    const satir = ['YAKIT DURUMU', `Başlangıç: ${tam.format(durum.stock)} L (${tarihYaz(baslangic, 0)})`];
+    const o = olcumDurumu();
+    if (o) {
+      satir.push(`Son ölçüm: ${tam.format(o.son.litre)} L (${tarihYaz(o.son.tarih, 0)})`);
+      if (o.gunluk !== null) {
+        const k = kalanSure(o.son.litre, o.gunluk, o.son.tarih);
+        satir.push(`Gerçek tüketim: günde ${tam.format(o.gunluk)} L`, `Bu gidişle yaklaşık bitiş: ${k.bitis}`);
+      }
+    }
+    for (const p of planlar) {
+      const v = durum.plans[p], h = hesapla(v, durum.stock);
+      satir.push('', p === 'a' ? '1. PLAN' : '2. PLAN');
+      KALEMLER.forEach((k, i) => {
+        const x = h.kalemler[i];
+        satir.push(`- ${k.ad}: ${bir.format(x.calismaGunu)} L/gün, haftada ${uc.format(x.gun)} gün${k.saat ? `, günde ${uc.format(v[k.key + 'Hours'])} saat` : ''}`);
+      });
+      satir.push(`Haftalık: ${bir.format(h.haftalik)} L`, `Günlük ortalama: ${tam.format(h.gunluk)} L`, `30 günlük: ${tam.format(h.aylik)} L`);
+      satir.push(h.haftalik > 0 ? `Yeterlilik: yaklaşık ${bir.format(h.sure)} gün` : 'Tüketim yok');
+      if (h.haftalik > 0) satir.push(`Yaklaşık bitiş: ${bitisMetni(h)}`);
+      if (o && h.haftalik > 0) satir.push(`Son ölçüme göre bitiş: ${kalanSure(o.son.litre, h.gunluk, o.son.tarih).bitis}`);
+    }
+    return satir.join('\n');
+  }
+  async function panoyaYaz(metin) {
+    try { await navigator.clipboard.writeText(metin); return true; } catch (e) { /* eski yönteme geç */ }
+    const t = document.createElement('textarea');
+    t.value = metin; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(t); t.select();
+    let oldu = false;
+    try { oldu = document.execCommand('copy'); } catch (e) { oldu = false; }
+    t.remove();
+    return oldu;
+  }
+
+  function durumYaz(metin, uyari) {
+    $('durum').textContent = metin;
+    $('durum').classList.toggle('warn', !!uyari);
+  }
+
+  /* ---------- Düğmeler ve değişiklikler ---------- */
+  function yenile(mesaj) {
+    ciz();
+    const kayitli = kaydet();
+    const hatali = document.querySelectorAll('input[data-alan][aria-invalid=true],#startDate[aria-invalid=true]').length;
+    if (hatali) durumYaz(`${hatali} alan düzeltilmeli. O alanlarda son geçerli değer kullanılıyor.`, true);
+    else durumYaz(mesaj + (kayitli ? '' : ' Bu tarayıcı değerleri saklayamıyor; sayfa kapanınca silinir.'));
+    $('hata').hidden = true;
+  }
+  const saat = () => new Date().toLocaleTimeString('tr-TR');
+  const ISLER = {
+    uygula() {
+      alanlar().forEach(el => { if (alanOku(el)) alaniYaz(el); });
+      tarihOku();
+      yenile(`Hesap yenilendi (${saat()}).`);
+    },
+    sifirla(dugme) {
+      if (!dugme.dataset.emin) { // Yanlışlıkla silinmesin: ikinci dokunuşta temizler.
+        dugme.dataset.emin = '1'; dugme.textContent = 'Emin misin? Tekrar bas';
+        setTimeout(() => { delete dugme.dataset.emin; dugme.textContent = 'Hepsini temizle'; }, 4000);
+        return;
+      }
+      delete dugme.dataset.emin; dugme.textContent = 'Hepsini temizle';
+      durum = kopya(VARSAYILAN); baslangic = bugun(); tarihElle = false; olcumler = []; hedefTarih = '';
+      KALEMLER.forEach((k, i) => { k.ad = ILK_ADLAR[i]; });
+      hepsiniYaz(); yenile('Bütün değerler temizlendi.');
+    },
+    'plan-sifirla'(dugme) {
+      const p = dugme.dataset.hedef;
+      durum.plans[p] = kopya(VARSAYILAN.plans[p]);
+      document.querySelectorAll(`input[data-plan-id="${p}"]`).forEach(alaniYaz);
+      yenile(`${p === 'a' ? '1' : '2'}. Plan temizlendi.`);
+    },
+    'olcum-ekle'() {
+      const t = $('olcumTarih'), l = $('olcumLitre'), litre = sayiOku(l.value);
+      const tHata = !tarihGecerli(t.value) ? 'Geçerli bir tarih seç'
+        : t.value <= baslangic ? `Başlangıç tarihinden (${tarihYaz(baslangic, 0)}) sonraki bir gün seç` : '';
+      const lHata = Number.isNaN(litre) ? 'Sayı yaz' : uygunMu('stock', litre) ? '' : `En çok ${tam.format(enCok('stock'))}`;
+      hataYaz(t, tHata); hataYaz(l, lHata);
+      if (tHata || lHata) return;
+      const vardi = olcumler.some(o => o.tarih === t.value);
+      olcumler = olcumler.filter(o => o.tarih !== t.value).concat({ tarih: t.value, litre }).sort((x, y) => x.tarih < y.tarih ? -1 : 1);
+      tarihElle = true; // Ölçüm varken başlangıç tarihi her gün "bugün"e kaymasın.
+      l.value = '';
+      yenile(t.value > bugun() ? 'Deneme ölçümü eklendi. Tarihi henüz gelmedi, işin bitince sil.' : vardi ? 'O günün ölçümü güncellendi.' : 'Ölçüm eklendi.');
+    },
+    'olcum-sil'(dugme) {
+      olcumler = olcumler.filter(o => o.tarih !== dugme.dataset.tarih);
+      yenile('Ölçüm silindi.');
+    },
+    'saat-uygula'(dugme) {
+      const p = dugme.dataset.hedef;
+      for (const k of KALEMLER) if (k.saat) durum.plans[p][k.key + 'Hours'] = Number(dugme.dataset.saat);
+      document.querySelectorAll(`input[data-plan-id="${p}"]`).forEach(alaniYaz);
+      yenile(`${p === 'a' ? '1' : '2'}. Planda jeneratörler günde ${bir.format(Number(dugme.dataset.saat))} saate ayarlandı.`);
+    },
+    async kopyala(dugme) {
+      const metin = ozetMetni([...dugme.dataset.hedef]), oldu = await panoyaYaz(metin);
+      $('kopyaKutusu').hidden = oldu;
+      if (!oldu) { $('kopyaMetni').value = metin; $('kopyaMetni').focus(); $('kopyaMetni').select(); return; }
+      if (!dugme.dataset.yazi) dugme.dataset.yazi = dugme.textContent;
+      dugme.textContent = 'Kopyalandı';
+      setTimeout(() => { dugme.textContent = dugme.dataset.yazi; }, 2000);
+    },
+    yazdir() { window.print(); }
+  };
+  const guvenli = is => async olay => { try { await is(olay); } catch (e) { console.error(e); window.hataGoster(e); } };
+  function dugmeleriBagla(kok) {
+    kok.querySelectorAll('button[data-is]').forEach(d => d.addEventListener('click', guvenli(() => ISLER[d.dataset.is](d))));
+  }
+
+  try {
+    // Ana düğmeler ilk hesaptan önce bağlanır: hesap hata verse bile düğmeler çalışır.
+    dugmeleriBagla(document);
+    PLANLAR.forEach(girdileriKur);
+    alanlar().forEach(el => {
+      el.addEventListener('input', guvenli(() => { alanOku(el); yenile('Hesap güncel.'); }));
+      el.addEventListener('change', guvenli(() => { if (alanOku(el)) alaniYaz(el); }));
+      el.addEventListener('keydown', guvenli(o => { if (o.key === 'Enter') ISLER.uygula(); }));
+    });
+    document.querySelectorAll('input[data-ad]').forEach(el => {
+      const i = KALEMLER.findIndex(k => k.key === el.dataset.ad);
+      el.addEventListener('input', guvenli(() => { KALEMLER[i].ad = el.value.trim() || ILK_ADLAR[i]; adlariYaz(el); yenile('Ad değişti.'); }));
+      el.addEventListener('change', guvenli(() => adlariYaz()));
+    });
+    $('startDate').addEventListener('input', guvenli(() => { tarihOku(); yenile('Hesap güncel.'); }));
+    $('hedefTarih').addEventListener('input', guvenli(() => {
+      const v = $('hedefTarih').value;
+      if (v && !tarihGecerli(v)) return;
+      hedefTarih = v; hedefCiz(); kaydet();
+    }));
+    $('olcumLitre').addEventListener('keydown', guvenli(o => { if (o.key === 'Enter') ISLER['olcum-ekle'](); }));
+    $('olcumTarih').value = bugun();
+    kayittanYukle();
+    hepsiniYaz();
+    ciz();
+  } catch (e) { console.error(e); window.hataGoster(e); }
+})();
+</script>
+</body>
+</html>
